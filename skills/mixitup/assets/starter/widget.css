@@ -1,0 +1,35 @@
+/* The widget iframe fills the whole browser source and its body is transparent.
+   Size the OBS source to the full canvas (e.g. 1920x1080) and place things here. */
+.w-stage {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+.w-card {
+  position: absolute;
+  left: 48px;
+  bottom: 48px;
+  max-width: 560px;
+  padding: 18px 22px;
+  border-radius: 14px;
+  background: rgba(20, 16, 32, .88);
+  color: #fff;
+  opacity: 0;
+  transform: translateY(24px);
+  transition: opacity .35s ease, transform .35s ease;
+}
+.w-card.is-shown {
+  opacity: 1;
+  transform: none;
+}
+.w-user {
+  font-weight: 700;
+  font-size: 22px;
+  color: #ffd27a;
+}
+.w-text {
+  margin-top: 6px;
+  font-size: 20px;
+  line-height: 1.35;
+}

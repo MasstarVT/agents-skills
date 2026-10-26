@@ -1,0 +1,9 @@
+# Keep LF everywhere so shell scripts in skills (e.g. impeccable/scripts/impeccable) still run.
+* text=auto eol=lf
+*.exe binary
+*.dll binary
+*.png binary
+*.jpg binary
+*.woff binary
+*.woff2 binary
+*.ttf binary

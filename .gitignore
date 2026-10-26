@@ -1,0 +1,22 @@
+# ~/.claude is the working tree of the claude-skills repo. Everything is ignored except what is
+# meant to follow you between PCs. Sessions, history, caches, memory and settings.json stay local.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/sync.py
+!/CLAUDE.md
+!/settings.template.json
+!/keybindings.json
+!/skills/
+!/agents/
+!/commands/
+!/hooks/
+!/output-styles/
+!/rules/
+
+__pycache__/
+*.pyc
+node_modules/
+.DS_Store
+Thumbs.db

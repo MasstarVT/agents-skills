@@ -1,0 +1,81 @@
+{
+  "$type": "MixItUp.Base.Model.Commands.ChatCommandModel, MixItUp.Base",
+  "IncludeExclamation": true,
+  "Wildcards": false,
+  "ID": "00000000-0000-0000-0000-000000000000",
+  "Name": "",
+  "Type": 1,
+  "IsEnabled": true,
+  "Unlocked": false,
+  "IsEmbedded": false,
+  "GroupName": null,
+  "Triggers": [],
+  "Requirements": {
+    "$type": "MixItUp.Base.Model.Requirements.RequirementsSetModel, MixItUp.Base",
+    "Requirements": [
+      {
+        "$type": "MixItUp.Base.Model.Requirements.RoleRequirementModel, MixItUp.Base",
+        "StreamingPlatform": 99999,
+        "UserRole": 100,
+        "UserRoleList": [],
+        "SubscriberTier": 1,
+        "YouTubeMembershipLevelID": null,
+        "PatreonBenefitID": ""
+      },
+      {
+        "$type": "MixItUp.Base.Model.Requirements.ArgumentsRequirementModel, MixItUp.Base",
+        "Items": [],
+        "AssignToSpecialIdentifiers": false
+      },
+      {
+        "$type": "MixItUp.Base.Model.Requirements.ThresholdRequirementModel, MixItUp.Base",
+        "Amount": 0,
+        "TimeSpan": 0,
+        "RunForEachUser": false
+      },
+      {
+        "$type": "MixItUp.Base.Model.Requirements.SettingsRequirementModel, MixItUp.Base",
+        "DeleteChatMessageWhenRun": false,
+        "DontDeleteChatMessageWhenRun": false,
+        "ShowOnChatContextMenu": false
+      }
+    ]
+  },
+  "Actions": [
+    {
+      "$type": "MixItUp.Base.Model.Actions.OverlayActionModel, MixItUp.Base",
+      "OverlayName": null,
+      "OverlayItem": null,
+      "OverlayItemV3": null,
+      "Duration": null,
+      "EntranceAnimation": null,
+      "ExitAnimation": null,
+      "CustomAnimations": [],
+      "WidgetID": "00000000-0000-0000-0000-000000000000",
+      "ShowWidget": false,
+      "StreamBossID": "00000000-0000-0000-0000-000000000000",
+      "StreamBossDamageAmount": null,
+      "StreamBossForceDamage": false,
+      "GoalID": "00000000-0000-0000-0000-000000000000",
+      "GoalAmount": null,
+      "PersistentTimerID": "00000000-0000-0000-0000-000000000000",
+      "TimeAmount": null,
+      "PauseUnpausePersistentTimer": null,
+      "EndCreditsID": "00000000-0000-0000-0000-000000000000",
+      "EndCreditsSectionID": "00000000-0000-0000-0000-000000000000",
+      "EndCreditsItemText": null,
+      "EventListID": "00000000-0000-0000-0000-000000000000",
+      "EventListDetails": null,
+      "WheelID": "00000000-0000-0000-0000-000000000000",
+      "RunWidgetFunctionID": "00000000-0000-0000-0000-000000000000",
+      "RunWidgetFunctionName": "",
+      "RunWidgetFunctionParameters": {
+        "$type": "System.Collections.Generic.Dictionary`2[[System.String, System.Private.CoreLib],[System.Object, System.Private.CoreLib]], System.Private.CoreLib"
+      },
+      "ID": "00000000-0000-0000-0000-000000000000",
+      "Name": "Overlay (Images & Videos)",
+      "Type": 5,
+      "Enabled": true
+    }
+  ]
+}
