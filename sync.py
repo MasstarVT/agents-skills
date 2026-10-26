@@ -26,6 +26,9 @@ TEMPLATE = CLAUDE / "settings.template.json"
 WIN = os.name == "nt"
 PY_RE = re.compile(r'"[^"]*python(?:3(?:\.\d+)?)?(?:\.exe)?"', re.I)
 HOME_RE = re.compile(re.escape(HOME), re.I if WIN else 0)
+NOREPLY = "220376059+MasstarVT@users.noreply.github.com"
+INACTIVE = ("WARNING: the identity guard is inactive on this PC: ~/.claude/identity-guard/blocked.json "
+            "is missing. Copy it from your other PC before pushing.")
 
 
 def walk(obj, fn):
@@ -61,12 +64,21 @@ def write_json(p, data):
         f.write("\n")
 
 
-def git(*args, capture=False):
+def git(*args, capture=False, check=True):
     r = subprocess.run(["git", "-C", str(CLAUDE), *args], text=True,
                        capture_output=capture)
-    if r.returncode:
+    if r.returncode and check:
         sys.exit(f"git {' '.join(args)} failed")
     return r.stdout if capture else ""
+
+
+def set_identity():
+    """Commit as MasstarVT with the GitHub noreply address (GitHub rejects the private one)."""
+    if not (CLAUDE / ".git").exists():
+        return
+    for key, val in (("user.name", "MasstarVT"), ("user.email", NOREPLY)):
+        if not git("config", "--local", key, capture=True, check=False).strip():
+            git("config", "--local", key, val)
 
 
 def capture():
@@ -75,6 +87,7 @@ def capture():
 
 
 def render():
+    set_identity()
     tpl = walk(read_json(TEMPLATE), fill)
     cur = read_json(SETTINGS) if SETTINGS.exists() else {}
     merged = {**cur, **tpl}
@@ -92,19 +105,32 @@ def guard():
     sys.path.insert(0, str(CLAUDE / "hooks"))
     try:
         import identity_guard
-        any_set, _ = identity_guard.load()
+        any_set, ident_set = identity_guard.load()
     except Exception:
         return None
-    return (identity_guard.hit, any_set) if any_set else None
+    return (identity_guard.hit, any_set, ident_set) if any_set else None
 
 
-def check(files=None):
-    g = guard()
-    if not g:
-        print("WARNING: the identity guard is inactive on this PC: ~/.claude/identity-guard/blocked.json "
-              "is missing. Copy it from your other PC before pushing.")
+def identity_ok(g):
+    """Same commit-identity checks the guard runs on `git push` (it can't see this script's git calls)."""
+    hit, any_set, ident_set = g
+    who = " ".join(git("config", k, capture=True, check=False) for k in ("user.name", "user.email"))
+    if hit(who, any_set, ident_set):
+        print("BLOCKED: this repo's git user.name/user.email is the real identity. Unset them and run sync.py render.")
         return False
-    hit, any_set = g
+    authors = git("log", "--branches", "--not", "--remotes", "--format=%an %ae %cn %ce", capture=True, check=False)
+    if hit(authors, any_set, ident_set):
+        print("BLOCKED: unpushed commits have the real name/email as author or committer. Rewrite them first.")
+        return False
+    return True
+
+
+def check(files=None, g=None):
+    g = g or guard()
+    if not g:
+        print(INACTIVE)
+        return False
+    hit, any_set, _ = g
     if files is None:
         files = git("ls-files", "-co", "--exclude-standard", capture=True).splitlines()
     bad = []
@@ -123,11 +149,17 @@ def check(files=None):
 
 
 def push(msg):
+    g = guard()
+    if not g:
+        sys.exit(INACTIVE)
+    set_identity()
+    if not identity_ok(g):
+        sys.exit(1)
     capture()
     git("add", "-A")
     staged = git("diff", "--cached", "--name-only", "--diff-filter=d", capture=True).splitlines()
     if staged or git("diff", "--cached", "--name-only", capture=True).strip():
-        if not check(staged):
+        if not check(staged, g):
             git("reset", "-q")
             sys.exit(1)
         git("commit", "-q", "-m", msg)
@@ -135,6 +167,7 @@ def push(msg):
 
 
 def pull():
+    capture()  # so local settings edits ride the rebase instead of being overwritten by render()
     git("pull", "--rebase", "--autostash")
     render()
 

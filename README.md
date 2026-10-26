@@ -35,10 +35,10 @@ git init -b main
 git remote add origin https://github.com/MasstarVT/claude-skills.git
 git fetch origin
 git checkout -f --track origin/main
-git config user.name MasstarVT
-git config user.email 220376059+MasstarVT@users.noreply.github.com
 python sync.py render
 ```
+
+`render` also sets this repo's git identity to MasstarVT and the GitHub noreply address if it is unset.
 
 `checkout -f` replaces any same-named files already in `~/.claude`; skills that exist only on the new
 PC are left alone and get pushed with the next `sync.py push`.
