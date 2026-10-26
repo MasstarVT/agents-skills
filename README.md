@@ -36,7 +36,7 @@ git remote add origin https://github.com/MasstarVT/claude-skills.git
 git fetch origin
 git checkout -f --track origin/main
 git config user.name MasstarVT
-git config user.email Mass@masstar.org
+git config user.email 220376059+MasstarVT@users.noreply.github.com
 python sync.py render
 ```
 
