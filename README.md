@@ -10,6 +10,7 @@ caches, project memory and the real `settings.json` never leave the machine.
 | Skills: graphify, impeccable, mixitup, unity-mcp-skill | `skills/` |
 | Subagents: the four impeccable agents | `agents/` |
 | Hooks: identity guard, CLAUDE.md size guard, graphify refresh | `hooks/` |
+| Mods: progress bar above the prompt | `mods/` |
 | Global instructions | `CLAUDE.md` |
 | Settings: hooks wiring, attribution off, plugin marketplaces, advisor model, notifications | `settings.template.json` |
 
@@ -56,3 +57,15 @@ python $HOME\.claude\sync.py push "message" # send changes from this PC
 `push` re-captures `settings.json` into the template, scans every changed file with the identity
 guard's own blocklist, then commits and pushes. Installing a new skill is just dropping it in
 `skills/` and running `push`.
+
+## Mods
+
+`mods/` is a folder marketplace, `masstar-mods`, so Claude Code reads each mod straight from this repo
+and an edit there reaches a session when it next starts. A new mod is a folder in `mods/` plus an entry
+in `mods/.claude-plugin/marketplace.json`.
+
+The template registers the marketplace and enables the mods. If a PC doesn't pick one up:
+
+```powershell
+claude plugin install progress-bar@masstar-mods --scope user
+```
