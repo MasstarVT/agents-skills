@@ -11,12 +11,21 @@
         "source": "git",
         "url": "https://github.com/anthropics/claude-plugins-official.git"
       }
+    },
+    "masstar-mods": {
+      "source": {
+        "source": "directory",
+        "path": "{{HOME}}\\.claude\\mods"
+      }
     }
   },
   "advisorModel": "opus",
   "skipWorkflowUsageWarning": true,
   "inputNeededNotifEnabled": true,
   "agentPushNotifEnabled": true,
+  "enabledPlugins": {
+    "progress-bar@masstar-mods": true
+  },
   "hooks": {
     "PreToolUse": [
       {
