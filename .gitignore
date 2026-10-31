@@ -16,6 +16,7 @@
 !/output-styles/
 !/rules/
 
+graphify-out/
 __pycache__/
 *.pyc
 node_modules/
