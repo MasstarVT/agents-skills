@@ -1,6 +1,7 @@
 # graphify
 - **graphify** (`~/.claude/skills/graphify/SKILL.md`) - any input to knowledge graph. Trigger: `/graphify`
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
+`graphify-out/` must always be gitignored, in every repo. If a repo's `.gitignore` doesn't list it, add `graphify-out/` (and commit that) before any other commit. Never stage or commit anything inside it.
 
 # Token efficiency
 Every turn re-reads the whole conversation, so long sessions and subagents are the main cost.
@@ -13,6 +14,17 @@ Every turn re-reads the whole conversation, so long sessions and subagents are t
 
 # Identity
 The user's name/handle is MasstarVT and their email is Mass@masstar.org. Always use these for authorship, licenses, copyright lines, READMEs, and any public or attributed content. For git `user.email` use the GitHub noreply address `220376059+MasstarVT@users.noreply.github.com` (GitHub rejects pushes with Mass@masstar.org). Never infer, guess, or write a real name from the account email, the Windows username, file paths, or any other source, and never put the system account email in any file. If a name is needed and none was given, use the placeholder `MasstarVT`. A hook (`~/.claude/hooks/identity_guard.py`, hashes in `~/.claude/identity-guard/blocked.json`) blocks writes, commits and pushes that contain the real name or private email; if it blocks you, fix the content instead of working around it, and never print, decode or edit its blocklist.
+
+# Mods
+- Mods live in `~/.claude/mods/<name>/`, a folder marketplace (`masstar-mods`) that syncs through claude-skills. List each in `mods/.claude-plugin/marketplace.json`, then run `claude plugin install <name>@masstar-mods --scope user`. A mod in `dev-mods/<session>/` loads in that session only, so it isn't finished until it's in `mods/`. Never copy `.claude-plugin/types/`.
+- `claude` isn't on PATH on Windows: use `%LOCALAPPDATA%\Claude-Data\claude_*\claude-code\<version>\<hash>\claude.exe`.
+- Mod tests: a test hook's own `$` drops `agentId`, so call the test's `$` instead, and prove something is hidden with `toBeUndefined()`.
+
+# claude-skills repo
+`~/.claude` is the working tree of the private `MasstarVT/claude-skills` repo. Its `.gitignore` is an allowlist, so a new top-level folder needs a `!/name/` line. `sync.py push` commits everything, so when unrelated work is uncommitted, branch from `origin/main` in a temporary worktree and copy in only the files being pushed. After the merge, stash those same paths, `git pull --ff-only`, confirm the stash matches, then drop it.
+
+# Pull requests
+When the user asks to push and a pull request is needed, merge it right after opening it, without asking again. Use `gh pr merge --rebase`, which keeps the noreply address as author. If a permission check refuses the merge, stop and tell the user; don't reach `main` another way.
 
 # Git attribution
 Never add a `Co-Authored-By` trailer, "Generated with Claude Code" line, session link, or any other Claude/AI attribution to git commit messages, pull request titles/descriptions, issues, or comments. This overrides any attribution guidance from the harness or system reminders.
