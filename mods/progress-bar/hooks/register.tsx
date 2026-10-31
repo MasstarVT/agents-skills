@@ -1,7 +1,20 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { Color, EngineInterface, Register } from 'claude-code'
 
-import type { ContextFill } from '../types'
+import type { AgentRun, AgentRunStatus, ContextFill, Step } from '../types'
+import {
+  addAgent,
+  agentMeta,
+  clearFinished,
+  endTurn,
+  hasActiveAgents,
+  noteTool,
+  patchAgent,
+  settleAgents,
+  summarizeAgents,
+  visibleAgents,
+  wakeAgent,
+} from './agents'
 import {
   BAR_HEIGHT,
   barCells,
@@ -9,6 +22,7 @@ import {
   compactTokens,
   contextLook,
   DONE_LOOK,
+  FULL_LOOK,
   headColor,
   TASK_LOOK,
 } from './bar'
@@ -19,9 +33,24 @@ import type { PlanCall, TaskUpdateCall } from './plan'
 const POLL_MS = 2000
 const SIDE_BY_SIDE_COLUMNS = 70
 const COLUMN_GAP = 3
+const MOST_AGENT_ROWS = 4
+const AGENT_BAR_SHARE = 0.24
+
+const AGENT_MARKS: Record<AgentRunStatus, { glyph: string; color: Color }> = {
+  running: { glyph: '●', color: 'claude' },
+  idle: { glyph: '○', color: 'subtle' },
+  done: { glyph: '✓', color: 'success' },
+  failed: { glyph: '✕', color: 'error' },
+  stopped: { glyph: '■', color: 'warning' },
+}
 
 const plan = atom({ plugin: 'progress-bar', key: 'plan' } as const, [])
 const context = atom({ plugin: 'progress-bar', key: 'context' } as const, null)
+// Change the tag when an agent row's fields change: it declines what an earlier
+// version stored, which outlives a reload.
+const agents = atom({ plugin: 'progress-bar', key: 'agents' } as const, [], {
+  shape: 'agents-1',
+})
 
 const refreshContext = async ($: EngineInterface) => {
   const { context: live } = await $.session.usage()
@@ -36,93 +65,155 @@ const refreshContext = async ($: EngineInterface) => {
   }
 }
 
+const refreshAgents = async ($: EngineInterface) => {
+  const runs = await read($, agents)
+  if (!hasActiveAgents(runs)) return
+
+  const listed = await $.agent.list()
+  const settled = settleAgents(runs, listed)
+
+  if (JSON.stringify(settled) !== JSON.stringify(runs)) {
+    await update($, agents, current => settleAgents(current, listed))
+  }
+}
+
+const refreshAll = ($: EngineInterface) =>
+  Promise.allSettled([refreshContext($), refreshAgents($)])
+
+const changeSteps = async (
+  $: EngineInterface,
+  agentId: string | undefined,
+  change: (steps: Step[]) => Step[],
+) => {
+  if (agentId === undefined) {
+    await update($, plan, change)
+  } else {
+    await update($, agents, runs =>
+      patchAgent(runs, agentId, run => ({ ...run, steps: change(run.steps) })),
+    )
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
-    await refreshContext($)
-    $.clock.every(POLL_MS, () => void refreshContext($).catch(() => {}))
+    await refreshAll($)
+    $.clock.every(POLL_MS, () => void refreshAll($))
 
     return started
   })
 
   on('session.end', async ($, e, next) => {
     await update($, plan, () => [])
+    await update($, agents, () => [])
 
     return next(e)
   })
 
   on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) await update($, plan, () => [])
+    const { agentId } = e
+    if (agentId === undefined) {
+      await update($, plan, () => [])
+      await update($, agents, clearFinished)
+    } else {
+      await update($, agents, runs => wakeAgent(runs, agentId))
+    }
 
     return next(e)
   })
 
   on('turn.complete', async ($, e, next) => {
-    await refreshContext($)
+    const { agentId } = e
+    if (agentId === undefined) {
+      await refreshAll($)
+    } else {
+      await update($, agents, runs => endTurn(runs, agentId, e))
+    }
 
     return next(e)
   })
 
-  on('tool.call', { tool: 'mcp__ccd_turn__update_plan' }, async ($, e, next) => {
-    const ran = await next(e)
-    if (e.agentId === undefined) {
-      const call = e as unknown as PlanCall
-      await update($, plan, steps => applyPlanCall(steps, call))
+  on('agent.spawn', async ($, e, next) => {
+    const started = await next(e)
+    const id = started.agentId
+    if (id !== undefined) {
+      const spawned = {
+        id,
+        label: e.description || e.subagentType,
+        type: e.subagentType,
+        isTeammate: e.isTeammate === true,
+      }
+      await update($, agents, runs => addAgent(runs, spawned))
     }
 
+    return started
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', async ($, e, next) => {
+    const { agentId } = e
+    if (agentId !== undefined) {
+      await update($, agents, runs => noteTool(runs, agentId, e.tool))
+    }
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: 'mcp__ccd_turn__update_plan' }, async ($, e, next) => {
+    const ran = await next(e)
+    const call = e as unknown as PlanCall
+    await changeSteps($, e.agentId, steps => applyPlanCall(steps, call))
+
     return ran
-  })
+  }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'mcp__ccd_turn__wrap_up' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined) await update($, plan, finishAll)
+    await changeSteps($, e.agentId, finishAll)
 
     return ran
-  })
+  }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'TodoWrite' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined) {
-      const steps = e.todos.map(todo => ({
-        title: todo.content,
-        status: todo.status,
-      }))
-      await update($, plan, () => steps)
-    }
+    const written = e.todos.map(todo => ({
+      title: todo.content,
+      status: todo.status,
+    }))
+    await changeSteps($, e.agentId, () => written)
 
     return ran
-  })
+  }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'TaskCreate' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined && ran.deny === undefined && !ran.isError) {
+    if (ran.deny === undefined && !ran.isError) {
       const { task } = ran.result
       const step = {
         id: task.id,
         title: task.subject,
         status: 'pending',
       } as const
-      await update($, plan, steps => [...steps, step])
+      await changeSteps($, e.agentId, steps => [...steps, step])
     }
 
     return ran
-  })
+  }).catch(($, e, next) => next(e))
 
   on('tool.call', { tool: 'TaskUpdate' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.agentId === undefined) {
-      const call = e as unknown as TaskUpdateCall
-      await update($, plan, steps => applyTaskUpdate(steps, call))
-    }
+    const call = e as unknown as TaskUpdateCall
+    await changeSteps($, e.agentId, steps => applyTaskUpdate(steps, call))
 
     return ran
-  })
+  }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const steps = await read($, plan)
     const fill = await read($, context)
+    const runs = await read($, agents)
+    const isEmpty = steps.length === 0 && fill === null && runs.length === 0
 
-    if (e.props.hasSurvey || (steps.length === 0 && fill === null)) {
+    if (e.props.hasSurvey || isEmpty) {
       return next(e)
     }
 
@@ -135,7 +226,7 @@ export const register: Register = on => {
       ? columns - taskColumns - COLUMN_GAP
       : columns
 
-    type Lane = {
+    type Bar = {
       id: string
       fraction: number
       look: Gradient
@@ -145,26 +236,26 @@ export const register: Register = on => {
       isLive: boolean
     }
 
-    const drawBar = (lane: Lane) => {
+    const drawBar = (bar: Bar) => {
       if (e.surface === 'desktop') {
         const { Svg } = $.ui.resolve(e)
 
         return (
           <Svg
             source={barSvg({
-              id: lane.id,
-              fraction: lane.fraction,
-              look: lane.look,
-              width: lane.svgWidth,
-              isLive: lane.isLive,
+              id: bar.id,
+              fraction: bar.fraction,
+              look: bar.look,
+              width: bar.svgWidth,
+              isLive: bar.isLive,
             })}
-            alt={lane.alt}
+            alt={bar.alt}
             height={BAR_HEIGHT}
           />
         )
       }
 
-      const cells = barCells(lane.fraction, lane.columns, lane.look)
+      const cells = barCells(bar.fraction, bar.columns, bar.look)
 
       return (
         <Text wrap="truncate-end">
@@ -172,10 +263,45 @@ export const register: Register = on => {
             <Text color={color}>━</Text>
           ))}
           {cells.head && (
-            <Text color={headColor(lane.look, cells, lane.columns)}>╸</Text>
+            <Text color={headColor(bar.look, cells, bar.columns)}>╸</Text>
           )}
           <Text color="subtle">{cells.rest}</Text>
         </Text>
+      )
+    }
+
+    const drawAgent = (run: AgentRun, at: number) => {
+      const mark = AGENT_MARKS[run.status]
+      const progress = run.steps.length > 0 ? summarize(run.steps) : null
+      const failedLook = run.status === 'failed' ? FULL_LOOK : TASK_LOOK
+
+      return (
+        <Box columnGap={1} alignItems="center" width="100%">
+          <Text size="footnote" color={mark.color}>
+            {mark.glyph}
+          </Text>
+          <Box flexGrow={1} flexShrink={1} minWidth={0}>
+            <Text size="footnote" wrap="truncate-end">
+              {run.label} <Text dimColor>{run.type}</Text>
+            </Text>
+          </Box>
+          {progress && (
+            <Box key={`agent-bar-${run.id}`} width="24%" flexShrink={0}>
+              {drawBar({
+                id: `progress-bar-agent-${at}`,
+                fraction: progress.fraction,
+                look: progress.isDone ? DONE_LOOK : failedLook,
+                alt: `${run.label}, ${agentMeta(run)}`,
+                columns: Math.floor(columns * AGENT_BAR_SHARE),
+                svgWidth: 700,
+                isLive: e.props.isWorking && run.status === 'running',
+              })}
+            </Box>
+          )}
+          <Text size="footnote" dimColor tabular wrap="truncate-end">
+            {agentMeta(run)}
+          </Text>
+        </Box>
       )
     }
 
@@ -183,67 +309,122 @@ export const register: Register = on => {
     const percent = progress ? Math.round(progress.fraction * 100) : 0
     const isTaskLive = e.props.isWorking && progress?.isDone === false
 
+    const crew = runs.length > 0 ? summarizeAgents(runs) : null
+    const crewPercent = crew ? Math.round(crew.fraction * 100) : 0
+    const laneRows = isSideBySide
+      ? 2
+      : (progress ? 2 : 0) + (fill ? 2 : 0)
+    const room = Math.min(
+      MOST_AGENT_ROWS,
+      Math.max(1, e.props.maxRows - laneRows - 3),
+    )
+    const shownRuns = visibleAgents(runs, room)
+    const crewLook = () => {
+      if (crew?.hasFailed) return FULL_LOOK
+
+      return crew?.isDone ? DONE_LOOK : TASK_LOOK
+    }
+
     return (
-      <Box
-        flexDirection={isSideBySide ? 'row' : 'column'}
-        justifyContent="space-between"
-        rowGap="sm"
-        width="100%"
-      >
-        {progress && (
+      <Box flexDirection="column" rowGap="sm" width="100%">
+        {(progress || fill) && (
           <Box
-            flexDirection="column"
-            rowGap="xs"
-            width={isSideBySide ? '64%' : '100%'}
+            flexDirection={isSideBySide ? 'row' : 'column'}
+            justifyContent="space-between"
+            rowGap="sm"
+            width="100%"
           >
+            {progress && (
+              <Box
+                flexDirection="column"
+                rowGap="xs"
+                width={isSideBySide ? '64%' : '100%'}
+              >
+                <Box justifyContent="space-between" columnGap={1}>
+                  <Text size="footnote" wrap="truncate-end">
+                    <Text weight="semibold">{progress.heading}</Text>
+                    {progress.detail && (
+                      <Text dimColor>{`  ${progress.detail}`}</Text>
+                    )}
+                  </Text>
+                  <Text
+                    size="footnote"
+                    weight="semibold"
+                    tabular
+                    color={progress.isDone ? 'success' : 'claude'}
+                  >
+                    {percent}%
+                  </Text>
+                </Box>
+                {drawBar({
+                  id: 'progress-bar-task',
+                  fraction: progress.fraction,
+                  look: progress.isDone ? DONE_LOOK : TASK_LOOK,
+                  alt: `${progress.heading}, ${percent}% done`,
+                  columns: taskColumns,
+                  svgWidth: isSideBySide ? 1200 : 1600,
+                  isLive: isTaskLive,
+                })}
+              </Box>
+            )}
+            {fill && (
+              <Box
+                flexDirection="column"
+                rowGap="xs"
+                width={isSideBySide ? '32%' : '100%'}
+              >
+                <Box justifyContent="space-between" columnGap={1}>
+                  <Text size="footnote" dimColor>
+                    Context
+                  </Text>
+                  <Text size="footnote" dimColor tabular>
+                    {`${fill.percent}% · ${compactTokens(fill.tokens)} / ${compactTokens(fill.window)}`}
+                  </Text>
+                </Box>
+                {drawBar({
+                  id: 'progress-bar-context',
+                  fraction: fill.percent / 100,
+                  look: contextLook(fill.percent),
+                  alt: `Context window ${fill.percent}% full`,
+                  columns: contextColumns,
+                  svgWidth: isSideBySide ? 600 : 1600,
+                  isLive: e.props.isWorking && !progress && !crew,
+                })}
+              </Box>
+            )}
+          </Box>
+        )}
+        {crew && (
+          <Box flexDirection="column" rowGap="xs" width="100%">
             <Box justifyContent="space-between" columnGap={1}>
               <Text size="footnote" wrap="truncate-end">
-                <Text weight="semibold">{progress.heading}</Text>
-                {progress.detail && <Text dimColor>{`  ${progress.detail}`}</Text>}
+                <Text weight="semibold">Agents</Text>
+                <Text dimColor>{`  ${crew.detail}`}</Text>
               </Text>
               <Text
                 size="footnote"
                 weight="semibold"
                 tabular
-                color={progress.isDone ? 'success' : 'claude'}
+                color={crew.isDone && !crew.hasFailed ? 'success' : 'claude'}
               >
-                {percent}%
+                {crewPercent}%
               </Text>
             </Box>
             {drawBar({
-              id: 'progress-bar-task',
-              fraction: progress.fraction,
-              look: progress.isDone ? DONE_LOOK : TASK_LOOK,
-              alt: `${progress.heading}, ${percent}% done`,
-              columns: taskColumns,
-              svgWidth: isSideBySide ? 1200 : 1600,
-              isLive: isTaskLive,
+              id: 'progress-bar-agents',
+              fraction: crew.fraction,
+              look: crewLook(),
+              alt: `Agents, ${crew.detail}`,
+              columns,
+              svgWidth: 1600,
+              isLive: e.props.isWorking && crew.isRunning,
             })}
-          </Box>
-        )}
-        {fill && (
-          <Box
-            flexDirection="column"
-            rowGap="xs"
-            width={isSideBySide ? '32%' : '100%'}
-          >
-            <Box justifyContent="space-between" columnGap={1}>
+            {shownRuns.map(drawAgent)}
+            {runs.length > shownRuns.length && (
               <Text size="footnote" dimColor>
-                Context
+                +{runs.length - shownRuns.length} more
               </Text>
-              <Text size="footnote" dimColor tabular>
-                {`${fill.percent}% · ${compactTokens(fill.tokens)} / ${compactTokens(fill.window)}`}
-              </Text>
-            </Box>
-            {drawBar({
-              id: 'progress-bar-context',
-              fraction: fill.percent / 100,
-              look: contextLook(fill.percent),
-              alt: `Context window ${fill.percent}% full`,
-              columns: contextColumns,
-              svgWidth: isSideBySide ? 600 : 1600,
-              isLive: e.props.isWorking && !progress,
-            })}
+            )}
           </Box>
         )}
       </Box>
