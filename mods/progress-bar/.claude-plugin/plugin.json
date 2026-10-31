@@ -1,6 +1,6 @@
 {
   "name": "progress-bar",
-  "version": "0.1.0",
-  "description": "A polished progress bar above the prompt: task steps done and how full the context window is",
+  "version": "0.2.0",
+  "description": "A polished progress bar above the prompt: task steps done, agents at work and how full the context window is",
   "types": "./types/index.d.ts"
 }

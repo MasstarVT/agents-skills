@@ -1,4 +1,7 @@
 import { expect, test } from 'claude-code/testing'
+import type { On } from 'claude-code'
+
+import { addAgent, endTurn, summarizeAgents, wakeAgent } from '../hooks/agents'
 
 const BAND = {
   plugin: 'progress-bar',
@@ -147,6 +150,233 @@ test('the context lane shows alone until a plan exists', async ($, on) => {
     ).toBeDefined()
     await ui.unmount()
   }
+})
+
+const spawnsByDescription = (on: On) => {
+  on('agent.spawn', (_, e) => ({ model: 'test', agentId: e.description }))
+  on('tool.call', () => ({ result: {} }))
+}
+
+const ENGINE_BAND = (on: On) => {
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+
+    return <Text>engine</Text>
+  })
+}
+
+const SPAWN = {
+  tool_use_id: 'spawn',
+  prompt: 'Go.',
+  subagentType: 'Explore',
+  provider: { plugin: 'engine', tier: 'core' },
+  parentModel: 'test',
+  background: false,
+  fork: false,
+} as const
+
+const ended = (agentId: string, reason: 'answer' | 'error' = 'answer') => ({
+  answer: '',
+  durationMs: 42_000,
+  isAborted: false,
+  turnId: `turn-${agentId}`,
+  agentId,
+  reason,
+})
+
+test('each agent shows its work and the lane counts them', async ($, on) => {
+  spawnsByDescription(on)
+  await $.agent.spawn({ ...SPAWN, description: 'Find the auth code' })
+  await $.agent.spawn({ ...SPAWN, description: 'Read the docs' })
+  await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'Find the auth code' })
+  await $.tool.call({ tool: 'Bash', command: 'pwd', agentId: 'Find the auth code' })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+
+    expect(await ui.find({ type: 'Text', text: /0 of 2 finished/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Find the auth code/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Bash · 2 tools/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /0 tools/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('a foreground agent is followed from inside its Agent call', async ($, on) => {
+  on('agent.spawn', (_, e) => ({ model: 'test', agentId: e.description }))
+  on('tool.call', { tool: 'Bash' }, () => ({ result: {} }))
+  on('tool.call', { tool: 'Agent' }, async () => {
+    await $.agent.spawn({ ...SPAWN, description: 'Nested' })
+    await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'Nested' })
+
+    const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+    expect(await ui.find({ type: 'Text', text: /Bash · 1 tool/ })).toBeDefined()
+    await ui.unmount()
+
+    return { result: {} }
+  })
+
+  await $.tool.call({
+    tool: 'Agent',
+    description: 'Nested',
+    prompt: 'Go.',
+    subagent_type: 'Explore',
+  })
+})
+
+test('an agent with a task list gets a bar of its own', async ($, on) => {
+  spawnsByDescription(on)
+  await $.agent.spawn({ ...SPAWN, description: 'Planner' })
+  await $.tool.call({
+    tool: 'TodoWrite',
+    agentId: 'Planner',
+    todos: [
+      { content: 'One', status: 'completed', activeForm: 'One' },
+      { content: 'Two', status: 'in_progress', activeForm: 'Two' },
+    ],
+  })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+
+    expect(await ui.find({ type: 'Text', text: /1 of 2 steps/ })).toBeDefined()
+    expect(await ui.find({ key: 'agent-bar-Planner' })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('an agent without a task list gets no made-up bar', async ($, on) => {
+  spawnsByDescription(on)
+  await $.agent.spawn({ ...SPAWN, description: 'Plain' })
+  await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'Plain' })
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+
+    expect(await ui.find({ key: 'agent-bar-Plain' })).toBeUndefined()
+    await ui.unmount()
+  }
+})
+
+test('an ending turn finishes its agent, or fails it', async ($, on) => {
+  spawnsByDescription(on)
+  on('turn.complete', () => ({ text: '' }))
+  await $.agent.spawn({ ...SPAWN, description: 'Good' })
+  await $.agent.spawn({ ...SPAWN, description: 'Bad' })
+  await $.agent.spawn({ ...SPAWN, description: 'Busy' })
+  await $.turn.complete(ended('Good'))
+  await $.turn.complete(ended('Bad', 'error'))
+
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const ui = await $.ui.mount({ ...BAND, surface })
+
+    expect(
+      await ui.find({ type: 'Text', text: /2 of 3 finished · 1 failed/ }),
+    ).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /done in 42s/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /67%/ })).toBeDefined()
+    await ui.unmount()
+  }
+})
+
+test('a loop no agent spawned is ignored', async ($, on) => {
+  ENGINE_BAND(on)
+  on('tool.call', () => ({ result: {} }))
+  await $.tool.call({ tool: 'Bash', command: 'ls', agentId: 'compaction' })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Agents/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /engine/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a refused spawn draws no agent', async ($, on) => {
+  ENGINE_BAND(on)
+  on('agent.spawn', () => ({ deny: 'no' }))
+  await $.agent.spawn({ ...SPAWN, description: 'Refused' })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /Refused/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('a main turn keeps a running batch and drops a finished one', async ($, on) => {
+  spawnsByDescription(on)
+  ENGINE_BAND(on)
+  on('turn.complete', () => ({ text: '' }))
+  on('turn.start', (_, e) => ({ turnId: e.turnId }))
+  await $.agent.spawn({ ...SPAWN, description: 'First' })
+  await $.agent.spawn({ ...SPAWN, description: 'Second' })
+  await $.turn.complete(ended('First'))
+  await $.turn.start({ text: '', turnId: 'main-1' })
+
+  const running = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await running.find({ type: 'Text', text: /1 of 2 finished/ })).toBeDefined()
+  await running.unmount()
+
+  await $.turn.complete(ended('Second'))
+  await $.turn.start({ text: '', turnId: 'main-2' })
+
+  const cleared = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await cleared.find({ type: 'Text', text: /Agents/ })).toBeUndefined()
+  await cleared.unmount()
+})
+
+test('rows past the room collapse, running agents first', async ($, on) => {
+  spawnsByDescription(on)
+  on('turn.complete', () => ({ text: '' }))
+  for (const description of ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']) {
+    await $.agent.spawn({ ...SPAWN, description })
+  }
+  await $.turn.complete(ended('A1'))
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /\+2 more/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /A2/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /A1/ })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the agent list settles statuses, but only for agents it has shown', async ($, on) => {
+  spawnsByDescription(on)
+  on('turn.complete', () => ({ text: '' }))
+  const row = { description: '', type: 'Explore' }
+  let listed = [
+    { ...row, id: 'Stopped', status: 'killed' as const },
+    { ...row, id: 'Leaves', status: 'running' as const },
+  ]
+  on('agent.list', () => ({ value: listed }))
+  await $.agent.spawn({ ...SPAWN, description: 'Stopped' })
+  await $.agent.spawn({ ...SPAWN, description: 'Leaves' })
+  await $.agent.spawn({ ...SPAWN, description: 'Unlisted' })
+
+  await $.turn.complete({ ...ended('main'), agentId: undefined })
+  listed = []
+  await $.turn.complete({ ...ended('main'), agentId: undefined })
+
+  const ui = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect(await ui.find({ type: 'Text', text: /stopped · 0 tools/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /done · 0 tools/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /2 of 3 finished/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a teammate waits between turns rather than finishing', () => {
+  const [teammate] = addAgent([], {
+    id: 'scout',
+    label: 'Scout',
+    type: 'teammate',
+    isTeammate: true,
+  })
+  const runs = endTurn(teammate ? [teammate] : [], 'scout', {
+    durationMs: 1000,
+    isAborted: false,
+    reason: 'answer',
+  })
+
+  expect(runs[0]?.status).toBe('idle')
+  expect(summarizeAgents(runs).isDone).toBe(false)
+  expect(wakeAgent(runs, 'scout')[0]?.status).toBe('running')
 })
 
 test('a survey keeps the band', async ($, on) => {

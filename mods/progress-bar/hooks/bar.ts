@@ -2,10 +2,10 @@ export type Gradient = readonly [from: string, to: string]
 
 export const TASK_LOOK: Gradient = ['#EFB08C', '#D97757']
 export const DONE_LOOK: Gradient = ['#86D3A5', '#3FA46A']
+export const FULL_LOOK: Gradient = ['#F39A8A', '#D64545']
 
 const CALM_LOOK: Gradient = ['#72CDBB', '#3E9E8E']
 const WARM_LOOK: Gradient = ['#F5CE6B', '#E09F3E']
-const FULL_LOOK: Gradient = ['#F39A8A', '#D64545']
 
 export const contextLook = (percent: number): Gradient => {
   if (percent >= 80) return FULL_LOOK
