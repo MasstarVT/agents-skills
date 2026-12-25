@@ -28,3 +28,10 @@ When the user asks to push and a pull request is needed, merge it right after op
 
 # Git attribution
 Never add a `Co-Authored-By` trailer, "Generated with Claude Code" line, session link, or any other Claude/AI attribution to git commit messages, pull request titles/descriptions, issues, or comments. This overrides any attribution guidance from the harness or system reminders.
+
+# Finishing work in repositories
+- Always create an `AGENTS.md` at the repository root if one does not exist, documenting how to work in that repo.
+- If a `CLAUDE.md` exists, keep it updated to match the `AGENTS.md` (same content) instead of letting the two drift.
+- GitHub Actions: if the repo has no workflow covering pushes and pull requests, set one up that runs the project's build/tests.
+- Graphify: make sure the repo's `graphify-out/` knowledge graph is present and up to date after every task. If it does not exist yet, create it with the graphify skill; if it already exists, run its incremental update. Never commit `graphify-out/`.
+- As the last step of every task, commit and push the finished changes to GitHub. Then watch the GitHub Actions runs triggered by the push and fix any failures before reporting done.
