@@ -3,6 +3,13 @@
 When the user types `/graphify`, use the installed graphify skill or instructions before doing anything else.
 `graphify-out/` must always be gitignored, in every repo. If a repo's `.gitignore` doesn't list it, add `graphify-out/` (and commit that) before any other commit. Never stage or commit anything inside it.
 
+# Comments
+Write code comments funny and useful, never over-explained:
+- One line. Say why, not what. If the code already says it, the comment dies.
+- Dry wink, not a stand-up routine. The fact comes first; the joke rides along.
+- Explain the non-obvious (a workaround, a magic number, a landmine). Skip the obvious.
+- No banners, no commented-out code, no multi-paragraph essays. Long "why" belongs in a name, a type, or a docstring.
+
 # Token efficiency
 Every turn re-reads the whole conversation, so long sessions and subagents are the main cost.
 - Do small tasks directly. Only spawn a subagent for genuinely independent, parallel, or read-heavy work; never for a lookup or a few tool calls. Prefer 1 agent over several, and never fan out agents unless asked.
