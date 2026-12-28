@@ -21,11 +21,9 @@ export function resolveLauncher(projectDir: string, platform: string = process.p
   const name = platform === "win32" ? "impeccable.cmd" : "impeccable"
   const candidates = [
     join(projectDir, ".opencode", "skills", "impeccable", "scripts", name),
-    join(projectDir, ".claude", "skills", "impeccable", "scripts", name),
     join(home, ".config", "opencode", "skills", "impeccable", "scripts", name),
-    join(home, ".claude", "skills", "impeccable", "scripts", name),
   ]
-  return candidates.find((path) => existsSync(path)) ?? candidates[2]
+  return candidates.find((path) => existsSync(path)) ?? candidates[1]
 }
 
 const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined)
