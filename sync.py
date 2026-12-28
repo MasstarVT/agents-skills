@@ -21,7 +21,7 @@ from pathlib import Path
 HOME = Path.home()
 REPO = Path(__file__).resolve().parent
 OPENCODE = HOME / ".config" / "opencode"
-GUARD_DIRS = (OPENCODE / "identity-guard", HOME / ".claude" / "identity-guard")
+GUARD_DIR = OPENCODE / "identity-guard"
 SHARED_FILES = ("AGENTS.md", "opencode.json")
 SHARED_DIRS = ("plugins", "skills")
 NOREPLY = "220376059+MasstarVT@users.noreply.github.com"
@@ -35,7 +35,9 @@ def sha(text):
 
 
 def load_blocklist():
-    path = next((d / "blocked.json" for d in GUARD_DIRS if (d / "blocked.json").exists()), None)
+    path = GUARD_DIR / "blocked.json"
+    if not path.exists():
+        return None
     if not path:
         return None
     try:
