@@ -5,7 +5,7 @@
 !/.gitattributes
 !/README.md
 !/sync.py
-!/CLAUDE.md
+!/AGENTS.md
 !/settings.template.json
 !/keybindings.json
 !/skills/

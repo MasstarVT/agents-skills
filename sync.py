@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sync ~/.claude (skills, agents, hooks, CLAUDE.md, settings) between PCs through the claude-skills repo.
+"""Sync ~/.claude (skills, agents, hooks, AGENTS.md, settings) between PCs through the agents-skills repo.
 
 ~/.claude is itself the git working tree; .gitignore allowlists what is shared. settings.json holds
 machine paths, so the repo carries settings.template.json with {{PYTHON}} and {{HOME}} tokens instead.
@@ -27,8 +27,8 @@ WIN = os.name == "nt"
 PY_RE = re.compile(r'"[^"]*python(?:3(?:\.\d+)?)?(?:\.exe)?"', re.I)
 HOME_RE = re.compile(re.escape(HOME), re.I if WIN else 0)
 NOREPLY = "220376059+MasstarVT@users.noreply.github.com"
-INACTIVE = ("WARNING: the identity guard is inactive on this PC: ~/.claude/identity-guard/blocked.json "
-            "is missing. Copy it from your other PC before pushing.")
+INACTIVE = ("WARNING: the identity guard is inactive on this PC: blocked.json is missing under "
+            "~/.config/opencode/identity-guard or ~/.claude/identity-guard. Copy it from your other PC before pushing.")
 
 
 def walk(obj, fn):

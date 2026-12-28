@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """PreToolUse hook: never let the user's real name or private email be written, committed or pushed.
 
-Blocked words are stored only as SHA-256 hashes in ~/.claude/identity-guard/blocked.json, so this
-file and that one never contain the name in plain text.
+Blocked words are stored only as SHA-256 hashes in blocked.json, under
+~/.config/opencode/identity-guard or the older ~/.claude/identity-guard, so this file and that one
+never contain the name in plain text.
 
   content tools (Write/Edit/NotebookEdit/Artifact): scan everything being written
   git commit/tag/push/config/filter-branch via Bash: scan the command, the repo's configured
@@ -15,7 +16,15 @@ import re
 import subprocess
 import sys
 
-DIR = os.path.join(os.path.expanduser("~"), ".claude", "identity-guard")
+def _guard_dir():
+    home = os.path.expanduser("~")
+    for rel in ((".config", "opencode", "identity-guard"), (".claude", "identity-guard")):
+        path = os.path.join(home, *rel)
+        if os.path.exists(os.path.join(path, "blocked.json")):
+            return path
+    return os.path.join(home, ".config", "opencode", "identity-guard")
+
+DIR = _guard_dir()
 TOKEN = re.compile(r"[a-z0-9]+")
 GIT_RE = re.compile(r"\bgit\b[^|;&\n]*\b(commit|tag|push|config|filter-branch|filter-repo|rebase|am|merge)\b|\bgh\s+(pr|issue|repo|release)\b")
 

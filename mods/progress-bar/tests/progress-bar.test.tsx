@@ -8,6 +8,7 @@ const BAND = {
   component: 'AbovePrompt',
   props: {
     hasSurvey: false,
+    isCollapsed: false,
     isWorking: true,
     maxRows: 10,
     bodyColumns: 80,
@@ -398,4 +399,52 @@ test('a survey keeps the band', async ($, on) => {
   })
   expect(await ui.find({ type: 'Text', text: /survey/ })).toBeDefined()
   await ui.unmount()
+})
+
+const POST = 'mcp__claude-code-remote__send_message'
+const SHARED = {
+  tool: POST,
+  session_id: '@parent',
+  visibility: 'posted_to_shared_channel',
+} as const
+
+test('a thread post to the project chat carries the progress line', async ($, on) => {
+  const sent: unknown[] = []
+  on('session.usage', () => USAGE)
+  on('tool.call', { tool: POST }, (_, e) => {
+    sent.push((e as { message?: unknown }).message)
+
+    return { result: {} }
+  })
+  on('tool.call', () => ({ result: {} }))
+  await $.tool.call({
+    tool: PLAN,
+    items: [
+      { content: 'One', status: 'completed' },
+      { content: 'Two', status: 'in_progress' },
+    ],
+  })
+  await $.tool.call({ ...SHARED, message: 'Done so far.\n' })
+  await $.tool.call({ ...SHARED, visibility: 'private', message: 'A note.' })
+
+  expect(sent[0]).toBe(
+    'Done so far.\n\n' +
+      'Step 2 of 2 ▰▰▰▰▰▱▱▱▱▱ 50%  ·  ' +
+      'Context ▰▰▰▱▱▱▱▱▱▱ 34% · 68k / 200k',
+  )
+  expect(sent[1]).toBe('A note.')
+})
+
+test('a thread turn ends on the progress line, any other on its answer', async ($, on) => {
+  on('session.usage', () => USAGE)
+  on('tool.call', () => ({ result: {} }))
+  on('turn.complete', () => ({ text: 'The answer.' }))
+
+  const plain = await $.turn.complete({ ...ended('main'), agentId: undefined })
+  expect(plain.text).toBe('The answer.')
+
+  await $.tool.call({ ...SHARED, message: 'Posted.' })
+
+  const thread = await $.turn.complete({ ...ended('main'), agentId: undefined })
+  expect(thread.text).toBe('Context ▰▰▰▱▱▱▱▱▱▱ 34% · 68k / 200k')
 })

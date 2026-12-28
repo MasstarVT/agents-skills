@@ -203,10 +203,10 @@ Clean up after: `rm -f graphify-out/.graphify_old.json`
 
 Skip Steps 1–3. Re-run clustering on the existing graph:
 
-```bash
-graphify label . --backend=ollama --model=qwen3.5:9b
+```powershell
+python "$HOME\.claude\hooks\graphify_refresh.py" --label .
 ```
 
-Community names come **only** from the local Ollama model `qwen3.5:9b`. Never run plain `graphify cluster-only .` (it auto-detects another backend) and never name communities yourself. If Ollama isn't running, the command keeps hub names (each community's most-connected node); say so in the summary.
+That runs `graphify label . --backend=claude-cli --model=haiku` with the Claude CLI found and its calls kept small. Don't run `graphify label` directly: the CLI isn't on PATH, and each call would load its whole context. Community names come **only** from Claude Haiku. Never run plain `graphify cluster-only .` (it auto-detects another backend) and never name communities yourself. If the CLI isn't signed in, the command says so and leaves the names alone; say so in the summary, and that `claude auth login` fixes it.
 
-`graphify label . --backend=ollama --model=qwen3.5:9b` is `cluster-only` that always renames communities, and it is **self-contained**: it re-clusters, names communities, and regenerates `GRAPH_REPORT.md`, `graph.json`, and `graph.html` from the existing graph. **Do not re-run Steps 5–9** — they read intermediate files (`.graphify_extract.json`, `.graphify_detect.json`, `.graphify_analysis.json`) that a prior build's cleanup (Step 9) already deleted, so they raise `FileNotFoundError` (#1392). When it finishes, present the refreshed `GRAPH_REPORT.md` summary as usual.
+`graphify label` is `cluster-only` that always renames communities, and it is **self-contained**: it re-clusters, names communities, and regenerates `GRAPH_REPORT.md`, `graph.json`, and `graph.html` from the existing graph. **Do not re-run Steps 5–9** — they read intermediate files (`.graphify_extract.json`, `.graphify_detect.json`, `.graphify_analysis.json`) that a prior build's cleanup (Step 9) already deleted, so they raise `FileNotFoundError` (#1392). When it finishes, present the refreshed `GRAPH_REPORT.md` summary as usual.

@@ -5,27 +5,6 @@
     "sessionUrl": false
   },
   "includeCoAuthoredBy": false,
-  "extraKnownMarketplaces": {
-    "claude-plugins-official": {
-      "source": {
-        "source": "git",
-        "url": "https://github.com/anthropics/claude-plugins-official.git"
-      }
-    },
-    "masstar-mods": {
-      "source": {
-        "source": "directory",
-        "path": "{{HOME}}\\.claude\\mods"
-      }
-    }
-  },
-  "advisorModel": "opus",
-  "skipWorkflowUsageWarning": true,
-  "inputNeededNotifEnabled": true,
-  "agentPushNotifEnabled": true,
-  "enabledPlugins": {
-    "progress-bar@masstar-mods": true
-  },
   "hooks": {
     "PreToolUse": [
       {
@@ -69,7 +48,69 @@
             "command": "\"{{PYTHON}}\" \"{{HOME}}\\.claude\\hooks\\graphify_refresh.py\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"C:/Users/tyler/.claude/skills/impeccable/scripts/impeccable\" ] || \"C:/Users/tyler/.claude/skills/impeccable/scripts/impeccable\" hook",
+            "timeout": 5,
+            "statusMessage": "Preparing build session"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"C:/Users/tyler/.claude/skills/impeccable/scripts/impeccable\" ] || \"C:/Users/tyler/.claude/skills/impeccable/scripts/impeccable\" hook",
+            "timeout": 5,
+            "statusMessage": "Checking UI changes"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -f \"C:/Users/tyler/.claude/skills/impeccable/scripts/impeccable\" ] || \"C:/Users/tyler/.claude/skills/impeccable/scripts/impeccable\" hook",
+            "timeout": 30,
+            "statusMessage": "Design deep pass"
+          }
+        ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "progress-bar@masstar-mods": true
+  },
+  "extraKnownMarketplaces": {
+    "claude-plugins-official": {
+      "source": {
+        "source": "git",
+        "url": "https://github.com/anthropics/claude-plugins-official.git"
+      }
+    },
+    "masstar-mods": {
+      "source": {
+        "source": "directory",
+        "path": "{{HOME}}\\.claude\\mods"
+      }
+    }
+  },
+  "advisorModel": "opus",
+  "skipWorkflowUsageWarning": true,
+  "inputNeededNotifEnabled": true,
+  "agentPushNotifEnabled": true,
+  "description": "Impeccable design detector: immediate-tier checks after Edit/Write on UI files, full-rule deep pass on Stop.",
+  "modelSettings": {
+    "claude-opus-5-6": {
+      "autoCompactWindow": 1000000
+    }
   }
 }

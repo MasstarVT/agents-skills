@@ -27,6 +27,7 @@ import {
   TASK_LOOK,
 } from './bar'
 import type { Gradient } from './bar'
+import { progressLine, withLine } from './line'
 import { applyPlanCall, applyTaskUpdate, finishAll, summarize } from './plan'
 import type { PlanCall, TaskUpdateCall } from './plan'
 
@@ -35,6 +36,16 @@ const SIDE_BY_SIDE_COLUMNS = 70
 const COLUMN_GAP = 3
 const MOST_AGENT_ROWS = 4
 const AGENT_BAR_SHARE = 0.24
+
+// How a Claude Project's thread posts to the project chat. The Projects page
+// draws no mod UI, so there the progress rides on these messages as text.
+// Matched by its ending: the server's name differs between a thread that runs
+// on this computer and one that runs in the cloud.
+const THREAD_POST = /(^|__)send_message$/
+const SHARED_CHANNEL = 'posted_to_shared_channel'
+const THREAD_RELAY = 'projects-relay'
+
+type ThreadPost = { message?: unknown; visibility?: unknown }
 
 const AGENT_MARKS: Record<AgentRunStatus, { glyph: string; color: Color }> = {
   running: { glyph: '●', color: 'claude' },
@@ -51,6 +62,11 @@ const context = atom({ plugin: 'progress-bar', key: 'context' } as const, null)
 const agents = atom({ plugin: 'progress-bar', key: 'agents' } as const, [], {
   shape: 'agents-1',
 })
+
+const isThread = atom(
+  { plugin: 'progress-bar', key: 'isThread' } as const,
+  false,
+)
 
 const refreshContext = async ($: EngineInterface) => {
   const { context: live } = await $.session.usage()
@@ -124,14 +140,44 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const { agentId } = e
-    if (agentId === undefined) {
-      await refreshAll($)
-    } else {
+    if (agentId !== undefined) {
       await update($, agents, runs => endTurn(runs, agentId, e))
+
+      return next(e)
     }
 
-    return next(e)
+    await refreshAll($)
+    const ended = await next(e)
+    if (e.reason !== 'answer' || !(await read($, isThread))) return ended
+
+    const line = progressLine(await read($, plan), await read($, context))
+
+    return line === null ? ended : { ...ended, text: line }
   })
+
+  on('prompt.submit', async ($, e, next) => {
+    if (e.origin.kind === THREAD_RELAY) await update($, isThread, () => true)
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  on('tool.call', { tool: THREAD_POST }, async ($, e, next) => {
+    const post = e as unknown as ThreadPost
+    const { message } = post
+    const isShared = post.visibility === SHARED_CHANNEL
+
+    if (e.agentId !== undefined || !isShared || typeof message !== 'string') {
+      return next(e)
+    }
+
+    await update($, isThread, () => true)
+    await refreshContext($).catch(() => {})
+    const line = progressLine(await read($, plan), await read($, context))
+
+    return line === null
+      ? next(e)
+      : next({ ...e, message: withLine(message, line) })
+  }).catch(($, e, next) => next(e))
 
   on('agent.spawn', async ($, e, next) => {
     const started = await next(e)

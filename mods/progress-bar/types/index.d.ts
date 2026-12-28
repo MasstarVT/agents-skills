@@ -22,6 +22,7 @@ declare module 'claude-code' {
       plan: Step[]
       context: ContextFill | null
       agents: Shaped<AgentRun[]>
+      isThread: boolean
     }
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "progress-bar",
-  "version": "0.2.0",
-  "description": "A polished progress bar above the prompt: task steps done, agents at work and how full the context window is",
+  "version": "0.3.1",
+  "description": "A polished progress bar above the prompt: task steps done, agents at work and how full the context window is; in Claude Projects, a text line under each message a thread posts",
   "types": "./types/index.d.ts"
 }
