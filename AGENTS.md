@@ -42,6 +42,7 @@ The user's name/handle is MasstarVT and their email is Mass@masstar.org. Always 
 
 # Pull requests
 When the user asks to push and a PR is needed, open it and leave it open. Keep adding follow-up fixes and features to the same PR branch and wait for GitHub checks; never merge into `main` until the user explicitly says to merge. When they do, use `gh pr merge --rebase`, which keeps the noreply address as author. If a permission check refuses the merge, stop and tell the user; don't reach `main` another way.
+Clean up after yourself: delete any branch or temporary worktree you created once its PR is merged or closed, or when the work is done without a PR. Leave the user's own branches alone.
 
 # Git attribution
 Never add a `Co-Authored-By` trailer, "Generated with Claude Code" line, session link, or any other Claude/AI attribution to git commit messages, pull request titles/descriptions, issues, or comments. This overrides any attribution guidance from the harness or system reminders.
