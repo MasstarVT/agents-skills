@@ -1,69 +1,50 @@
 # agents-skills
 
-My agent setup, shared between PCs: skills, subagents, hooks, the global `AGENTS.md` and settings. Claude Code is no longer my main harness, but the repo keeps its hooks and mods alongside the skills.
+My shared agent setup, synced between PCs. OpenCode is the main harness now; the repo also keeps the skills, subagents, hooks and mods used by the older Claude setup.
 
-This repo's working tree **is** `~/.claude`. Its `.gitignore` is an allowlist, so sessions, history,
-caches, project memory and the real `settings.json` never leave the machine. The root `AGENTS.md` is the shared copy of the global instructions at `~/.config/opencode/AGENTS.md`.
+The working tree is `~/.claude`. OpenCode reads its shared files from `opencode/` in this repo, which mirror to `~/.config/opencode`. `.gitignore` is an allowlist, so sessions, history, caches, project memory and secrets never leave the machine.
 
-| Synced | Where |
-| --- | --- |
-| Skills: graphify, impeccable, mixitup, security-audit, synced, unity-mcp-skill | `skills/` |
-| Subagents: the impeccable agents | `agents/` |
-| Hooks: identity guard, memory size guard, graphify refresh | `hooks/` |
-| Mods: progress bar above the prompt | `mods/` |
-| Global instructions | `AGENTS.md` |
-| Settings: hooks wiring, attribution off, plugin marketplaces, advisor model, notifications | `settings.template.json` |
+| Synced | Repo path | Installed to |
+| --- | --- | --- |
+| Global instructions | `AGENTS.md` | `~/.config/opencode/AGENTS.md` and `~/.claude/AGENTS.md` |
+| OpenCode config | `opencode/opencode.json` | `~/.config/opencode/opencode.json` |
+| OpenCode plugins: graphify, identity-guard, impeccable-hooks, progress-bar | `opencode/plugins/` | `~/.config/opencode/plugins/` |
+| OpenCode skills: graphify, impeccable | `opencode/skills/` | `~/.config/opencode/skills/` |
+| Skills: graphify, impeccable, mixitup, security-audit, synced, unity-mcp-skill | `skills/` | `~/.claude/skills/` |
+| Subagents: the impeccable agents | `agents/` | `~/.claude/agents/` |
+| Hooks: identity guard, memory size guard, graphify refresh | `hooks/` | `~/.claude/hooks/` |
+| Mods: progress bar above the prompt | `mods/` | `~/.claude/mods/` |
+| Claude settings template | `settings.template.json` | `~/.claude/settings.json` |
 
-`settings.json` has machine paths in its hook commands, so the repo keeps a template with `{{PYTHON}}`
-and `{{HOME}}` tokens. `sync.py render` fills them in for the PC it runs on. Plugins come back through
-`extraKnownMarketplaces` / `enabledPlugins` in that template; the marketplace clones under `plugins/`
-are re-downloaded by Claude Code.
+**Not synced:** project memory (`projects/*/memory`), desktop scheduled tasks, plans, `~/.config/opencode/service.json`, and the identity blocklist `~/.config/opencode/identity-guard/blocked.json`.
 
-**Not synced:** project memory (`projects/*/memory`, keyed by drive path and holds identity notes),
-desktop scheduled tasks, plans, and `~/.config/opencode/identity-guard/blocked.json`.
+## Install on a new PC
 
-## New PC
-
-Prerequisites: Git, Python 3.8+, GitHub CLI. Optional: `pip install graphifyy` (the graphify hook skips
-silently without it) and Ollama with `qwen3.5:9b` (community naming).
+Say "install everything in this repo", or run:
 
 ```powershell
 gh auth login
 gh auth setup-git
-New-Item -ItemType Directory -Force "$HOME\.claude" | Out-Null
-cd "$HOME\.claude"
-git init -b main
-git remote add origin https://github.com/MasstarVT/agents-skills.git
-git fetch origin
-git checkout -f --track origin/main
-python sync.py render
+git clone https://github.com/MasstarVT/agents-skills.git "$HOME\.claude"
+python "$HOME\.claude\sync.py" install
 ```
 
-`render` also sets this repo's git identity to MasstarVT and the GitHub noreply address if it is unset.
+Then copy `~/.config/opencode/identity-guard/blocked.json` from the old PC. Without it the identity guard does nothing, and `sync.py push` refuses to run. Restart OpenCode.
 
-`checkout -f` replaces any same-named files already in `~/.claude`; skills that exist only on the new
-PC are left alone and get pushed with the next `sync.py push`.
-
-Then copy `~/.config/opencode/identity-guard/blocked.json` from the old PC (or `~/.claude/identity-guard/blocked.json` on older setups). Without it the identity guard does nothing, and `sync.py push` refuses to run. Restart your agent so it loads the hooks.
+`install` copies the repo's files into `~/.claude` and `~/.config/opencode`, and renders `settings.json` with this PC's paths. OpenCode downloads the pstack plugin listed in `opencode/opencode.json` on startup. Optional: `pip install graphifyy` for graphify, and Ollama with `qwen3.5:9b` for community naming.
 
 ## Day to day
 
 ```powershell
-python $HOME\.claude\sync.py pull           # get changes from the other PC
-python $HOME\.claude\sync.py push "message" # send changes from this PC
+python $HOME\.claude\sync.py pull           # get changes from the other PC and install them
+python $HOME\.claude\sync.py push "message" # capture this PC's config, commit and push
 ```
 
-`push` re-captures `settings.json` into the template, scans every changed file with the identity
-guard's own blocklist, then commits and pushes. Installing a new skill is just dropping it in
-`skills/` and running `push`.
+`push` captures `settings.json` into the template and mirrors `AGENTS.md`, `opencode.json`, `plugins/` and `skills/` from `~/.config/opencode` into the repo, then identity-scans, commits and pushes. `pull` pulls and then installs. `python sync.py check` scans every shared file, and `python sync.py capture` captures without committing.
 
-## Mods
+## Legacy Claude setup
 
-`mods/` is a folder marketplace, `masstar-mods`, so Claude Code reads each mod straight from this repo
-and an edit there reaches a session when it next starts. A new mod is a folder in `mods/` plus an entry
-in `mods/.claude-plugin/marketplace.json`.
-
-The template registers the marketplace and enables the mods. If a PC doesn't pick one up:
+`mods/` is a folder marketplace, `masstar-mods`, so Claude Code reads each mod straight from this repo and an edit there reaches a session when it next starts. A new mod is a folder in `mods/` plus an entry in `mods/.claude-plugin/marketplace.json`. The template registers the marketplace and enables the mods. If a PC doesn't pick one up:
 
 ```powershell
 claude plugin install progress-bar@masstar-mods --scope user

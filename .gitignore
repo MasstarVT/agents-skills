@@ -6,6 +6,7 @@
 !/README.md
 !/sync.py
 !/AGENTS.md
+!/opencode/
 !/settings.template.json
 !/keybindings.json
 !/skills/
@@ -16,6 +17,8 @@
 !/output-styles/
 !/rules/
 
+opencode/identity-guard/
+opencode/service.json
 graphify-out/
 __pycache__/
 *.pyc

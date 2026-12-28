@@ -1,0 +1,6 @@
+id = "progress-bar"
+name = "Progress Bar"
+version = "1.0.0"
+contract = "1.22"
+entry = "init.ts"
+description = "Shows the current turn's step progress and every running subagent above the composer."

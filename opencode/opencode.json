@@ -1,0 +1,10 @@
+{
+  "plugins": [
+    "github:michael-denyer/pstack-claude#main"
+  ],
+  "agents": {
+    "title": {
+      "model": "opencode/deepseek-v4.1-flash-free"
+    }
+  }
+}
