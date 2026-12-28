@@ -1,21 +1,16 @@
 #!/usr/bin/env python3
-"""Sync agent setup between PCs through the agents-skills repo.
+"""Sync ~/.config/opencode between PCs through the agents-skills repo.
 
-The repo is the shared store: legacy Claude files (skills/, agents/, hooks/, mods/, AGENTS.md,
-settings.template.json) and the OpenCode setup under opencode/ (opencode.json, plugins/, skills/).
-`push` captures settings.json and the shared ~/.config/opencode files into the repo, identity-scans,
-commits and pushes. `install` sets up a PC from the repo: copies files into ~/.claude and
-~/.config/opencode and renders settings.json from the template.
+The repo's working tree is ~/.config/opencode: AGENTS.md, opencode.json, plugins/ and skills/ are
+tracked. The identity blocklist (identity-guard/blocked.json) and service.json stay local.
 
-  python sync.py install                 set up this PC from the repo
-  python sync.py pull                    git pull, then install from the repo
-  python sync.py push [msg]              capture this PC's config, identity-scan, commit, push
-  python sync.py render                  settings.template.json -> ~/.claude/settings.json
-  python sync.py capture                 settings.json -> settings.template.json
-  python sync.py check                   identity-scan every shared file
+  python sync.py push [msg]    identity-scan, commit, push
+  python sync.py pull          git pull, then install
+  python sync.py install       copy the repo's files into ~/.config/opencode (when cloned elsewhere)
+  python sync.py check         identity-scan every shared file
 """
+import hashlib
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -23,57 +18,41 @@ import sys
 from datetime import date
 from pathlib import Path
 
-HOME = str(Path.home())
+HOME = Path.home()
 REPO = Path(__file__).resolve().parent
-CLAUDE = Path(HOME) / ".claude"
-OPENCODE = Path(HOME) / ".config" / "opencode"
-SETTINGS = CLAUDE / "settings.json"
-TEMPLATE = REPO / "settings.template.json"
-WIN = os.name == "nt"
-PY_RE = re.compile(r'"[^"]*python(?:3(?:\.\d+)?)?(?:\.exe)?"', re.I)
-HOME_RE = re.compile(re.escape(HOME), re.I if WIN else 0)
+OPENCODE = HOME / ".config" / "opencode"
+GUARD_DIRS = (OPENCODE / "identity-guard", HOME / ".claude" / "identity-guard")
+SHARED_FILES = ("AGENTS.md", "opencode.json")
+SHARED_DIRS = ("plugins", "skills")
 NOREPLY = "220376059+MasstarVT@users.noreply.github.com"
-INACTIVE = ("WARNING: the identity guard is inactive on this PC: blocked.json is missing under "
-            "~/.config/opencode/identity-guard or ~/.claude/identity-guard. Copy it from your other PC before pushing.")
-LEGACY_DIRS = ("skills", "agents", "hooks", "mods", "commands", "rules", "output-styles")
+INACTIVE = ("WARNING: the identity guard is inactive on this PC: copy blocked.json from your other PC to "
+            "~/.config/opencode/identity-guard/blocked.json before pushing.")
+TOKEN = re.compile(r"[a-z0-9]+")
 
 
-def walk(obj, fn):
-    if isinstance(obj, str):
-        return fn(obj)
-    if isinstance(obj, dict):
-        return {k: walk(v, fn) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [walk(v, fn) for v in obj]
-    return obj
+def sha(text):
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
-def tokenize(s):
-    s = PY_RE.sub(lambda m: '"{{PYTHON}}"', s)
-    return HOME_RE.sub(lambda m: "{{HOME}}", s)
+def load_blocklist():
+    path = next((d / "blocked.json" for d in GUARD_DIRS if (d / "blocked.json").exists()), None)
+    if not path:
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    any_set = set(data.get("any", []))
+    ident_set = set(data.get("identity_only", []))
+    return (any_set, ident_set) if any_set else None
 
 
-def fill(s):
-    if "{{" not in s:
-        return s
-    out = s.replace("{{PYTHON}}", sys.executable).replace("{{HOME}}", HOME)
-    return out if WIN else out.replace("\\", "/")
-
-
-def read_json(p):
-    with open(p, encoding="utf-8") as f:
-        return json.load(f)
-
-
-def write_json(p, data):
-    with open(p, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+def hits(text, any_set, ident_set=frozenset()):
+    return any(sha(t) in any_set or sha(t) in ident_set for t in TOKEN.findall(text.lower()))
 
 
 def git(*args, capture=False, check=True):
-    r = subprocess.run(["git", "-C", str(REPO), *args], text=True,
-                       capture_output=capture)
+    r = subprocess.run(["git", "-C", str(REPO), *args], text=True, capture_output=capture)
     if r.returncode and check:
         sys.exit(f"git {' '.join(args)} failed")
     return r.stdout if capture else ""
@@ -117,93 +96,38 @@ def set_identity():
             git("config", "--local", key, val)
 
 
-def capture():
-    write_json(TEMPLATE, walk(read_json(SETTINGS), tokenize))
-    print("captured settings.json -> settings.template.json")
-
-
-def capture_opencode():
-    """Copy the shared OpenCode config into the repo: global AGENTS.md, opencode.json, plugins, skills."""
-    if not OPENCODE.exists():
-        return
-    copy_file(OPENCODE / "AGENTS.md", REPO / "AGENTS.md")
-    shared = REPO / "opencode"
-    shared.mkdir(exist_ok=True)
-    copy_file(OPENCODE / "opencode.json", shared / "opencode.json")
-    for name in ("plugins", "skills"):
-        mirror(OPENCODE / name, shared / name)
-    print("captured ~/.config/opencode shared files -> AGENTS.md and opencode/")
-
-
-def render():
-    set_identity()
-    tpl = walk(read_json(TEMPLATE), fill)
-    cur = read_json(SETTINGS) if SETTINGS.exists() else {}
-    merged = {**cur, **tpl}
-    if merged == cur:
-        print("settings.json already matches the template")
-        return
-    if SETTINGS.exists():
-        shutil.copy2(SETTINGS, SETTINGS.with_name("settings.json.bak-sync"))
-    write_json(SETTINGS, merged)
-    print("rendered settings.template.json -> settings.json (old copy: settings.json.bak-sync)")
-
-
-def install_opencode():
-    """Copy the repo's OpenCode setup into ~/.config/opencode, keeping local-only files."""
-    copy_file(REPO / "AGENTS.md", OPENCODE / "AGENTS.md")
-    shared = REPO / "opencode"
-    if not shared.exists():
-        return
-    copy_file(shared / "opencode.json", OPENCODE / "opencode.json")
-    for name in ("plugins", "skills"):
-        mirror(shared / name, OPENCODE / name)
-    print("installed AGENTS.md, opencode.json, plugins/ and skills/ -> ~/.config/opencode")
-
-
 def install():
-    """Set up this PC from the repo: legacy ~/.claude files, settings.json and ~/.config/opencode."""
-    set_identity()
-    render()
-    for name in LEGACY_DIRS:
-        if (REPO / name).exists():
-            mirror(REPO / name, CLAUDE / name)
-    copy_file(REPO / "AGENTS.md", CLAUDE / "AGENTS.md")
-    install_opencode()
-    print("install done. Copy blocked.json from your other PC if it is missing; then restart OpenCode.")
+    """Copy the repo's files into ~/.config/opencode when it is cloned somewhere else."""
+    for name in SHARED_FILES:
+        copy_file(REPO / name, OPENCODE / name)
+    for name in SHARED_DIRS:
+        mirror(REPO / name, OPENCODE / name)
+    if REPO.resolve() == OPENCODE.resolve():
+        print("~/.config/opencode already is this repo")
+    else:
+        print("installed AGENTS.md, opencode.json, plugins/ and skills/ -> ~/.config/opencode")
+    print("Copy identity-guard/blocked.json from your other PC if it is missing, then restart OpenCode.")
 
 
-def guard():
-    """The identity guard's own matcher and blocklist, or None when the guard is inactive here."""
-    sys.path.insert(0, str(REPO / "hooks"))
-    try:
-        import identity_guard
-        any_set, ident_set = identity_guard.load()
-    except Exception:
-        return None
-    return (identity_guard.hit, any_set, ident_set) if any_set else None
-
-
-def identity_ok(g):
-    """Same commit-identity checks the guard runs on `git push` (it can't see this script's git calls)."""
-    hit, any_set, ident_set = g
+def identity_ok(any_set, ident_set):
+    """Same checks the identity guard runs on git push (it cannot see this script's git calls)."""
     who = " ".join(git("config", k, capture=True, check=False) for k in ("user.name", "user.email"))
-    if hit(who, any_set, ident_set):
-        print("BLOCKED: this repo's git user.name/user.email is the real identity. Unset them and run sync.py render.")
+    if hits(who, any_set, ident_set):
+        print("BLOCKED: this repo's git user.name/user.email is the real identity. Fix it before committing.")
         return False
     authors = git("log", "--branches", "--not", "--remotes", "--format=%an %ae %cn %ce", capture=True, check=False)
-    if hit(authors, any_set, ident_set):
+    if hits(authors, any_set, ident_set):
         print("BLOCKED: unpushed commits have the real name/email as author or committer. Rewrite them first.")
         return False
     return True
 
 
-def check(files=None, g=None):
-    g = g or guard()
-    if not g:
+def check(files=None):
+    block = load_blocklist()
+    if not block:
         print(INACTIVE)
         return False
-    hit, any_set, _ = g
+    any_set, _ = block
     if files is None:
         files = git("ls-files", "-co", "--exclude-standard", capture=True).splitlines()
     bad = []
@@ -212,7 +136,7 @@ def check(files=None, g=None):
             text = (REPO / f).read_bytes().decode("utf-8", "ignore")
         except OSError:
             continue
-        if hit(f, any_set) or hit(text, any_set):
+        if hits(f, any_set) or hits(text, any_set):
             bad.append(f)
     if bad:
         print("BLOCKED: these files contain the real name or private email:\n  " + "\n  ".join(bad))
@@ -222,18 +146,17 @@ def check(files=None, g=None):
 
 
 def push(msg):
-    g = guard()
-    if not g:
+    block = load_blocklist()
+    if not block:
         sys.exit(INACTIVE)
+    any_set, ident_set = block
     set_identity()
-    if not identity_ok(g):
+    if not identity_ok(any_set, ident_set):
         sys.exit(1)
-    capture()
-    capture_opencode()
     git("add", "-A")
     staged = git("diff", "--cached", "--name-only", "--diff-filter=d", capture=True).splitlines()
     if staged or git("diff", "--cached", "--name-only", capture=True).strip():
-        if not check(staged, g):
+        if not check(staged):
             git("reset", "-q")
             sys.exit(1)
         git("commit", "-q", "-m", msg)
@@ -241,7 +164,6 @@ def push(msg):
 
 
 def pull():
-    capture()  # so local settings edits ride the rebase instead of being overwritten by render()
     git("pull", "--rebase", "--autostash")
     install()
 
@@ -249,16 +171,11 @@ def pull():
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else ""
     if cmd == "push":
-        push(" ".join(sys.argv[2:]) or f"Sync agent config {date.today()}")
+        push(" ".join(sys.argv[2:]) or f"Sync OpenCode config {date.today()}")
     elif cmd == "pull":
         pull()
     elif cmd == "install":
         install()
-    elif cmd == "render":
-        render()
-    elif cmd == "capture":
-        capture()
-        capture_opencode()
     elif cmd == "check":
         sys.exit(0 if check() else 1)
     else:

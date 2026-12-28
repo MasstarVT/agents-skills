@@ -1,6 +1,0 @@
-{
-  "name": "masstar-mods",
-  "description": "MasstarVT's Claude Code mods",
-  "owner": { "name": "MasstarVT" },
-  "plugins": [{ "name": "progress-bar", "source": "./progress-bar" }]
-}

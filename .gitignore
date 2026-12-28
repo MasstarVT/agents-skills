@@ -1,24 +1,17 @@
-# ~/.claude is the working tree of the claude-skills repo. Everything is ignored except what is
-# meant to follow you between PCs. Sessions, history, caches, memory and settings.json stay local.
+# ~/.config/opencode is the working tree of the agents-skills repo.
+# Everything is ignored except shared config; local service data and the identity blocklist stay local.
 /*
 !/.gitignore
 !/.gitattributes
-!/README.md
-!/sync.py
 !/AGENTS.md
-!/opencode/
-!/settings.template.json
-!/keybindings.json
+!/README.md
+!/opencode.json
+!/plugins/
 !/skills/
-!/agents/
-!/commands/
-!/hooks/
-!/mods/
-!/output-styles/
-!/rules/
+!/sync.py
 
-opencode/identity-guard/
-opencode/service.json
+identity-guard/
+service.json
 graphify-out/
 __pycache__/
 *.pyc

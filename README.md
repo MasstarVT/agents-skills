@@ -1,22 +1,18 @@
 # agents-skills
 
-My shared agent setup, synced between PCs. OpenCode is the main harness now; the repo also keeps the skills, subagents, hooks and mods used by the older Claude setup.
+My OpenCode setup, synced between PCs: global instructions, config, plugins and skills.
 
-The working tree is `~/.claude`. OpenCode reads its shared files from `opencode/` in this repo, which mirror to `~/.config/opencode`. `.gitignore` is an allowlist, so sessions, history, caches, project memory and secrets never leave the machine.
+The repo's working tree **is** `~/.config/opencode`. Its `.gitignore` is an allowlist, so local service data, the identity blocklist and caches never leave the machine.
 
-| Synced | Repo path | Installed to |
-| --- | --- | --- |
-| Global instructions | `AGENTS.md` | `~/.config/opencode/AGENTS.md` and `~/.claude/AGENTS.md` |
-| OpenCode config | `opencode/opencode.json` | `~/.config/opencode/opencode.json` |
-| OpenCode plugins: graphify, identity-guard, impeccable-hooks, progress-bar | `opencode/plugins/` | `~/.config/opencode/plugins/` |
-| OpenCode skills: graphify, impeccable | `opencode/skills/` | `~/.config/opencode/skills/` |
-| Skills: graphify, impeccable, mixitup, security-audit, synced, unity-mcp-skill | `skills/` | `~/.claude/skills/` |
-| Subagents: the impeccable agents | `agents/` | `~/.claude/agents/` |
-| Hooks: identity guard, memory size guard, graphify refresh | `hooks/` | `~/.claude/hooks/` |
-| Mods: progress bar above the prompt | `mods/` | `~/.claude/mods/` |
-| Claude settings template | `settings.template.json` | `~/.claude/settings.json` |
+| Synced | Path |
+| --- | --- |
+| Global instructions | `AGENTS.md` |
+| OpenCode config | `opencode.json` |
+| Plugins: graphify, identity-guard, impeccable-hooks, progress-bar | `plugins/` |
+| Skills: graphify, impeccable, mixitup, security-audit, synced, unity-mcp-skill | `skills/` |
+| Sync helper | `sync.py` |
 
-**Not synced:** project memory (`projects/*/memory`), desktop scheduled tasks, plans, `~/.config/opencode/service.json`, and the identity blocklist `~/.config/opencode/identity-guard/blocked.json`.
+**Not synced:** `identity-guard/blocked.json` (the identity guard's hash blocklist) and `service.json`.
 
 ## Install on a new PC
 
@@ -25,27 +21,28 @@ Say "install everything in this repo", or run:
 ```powershell
 gh auth login
 gh auth setup-git
-git clone https://github.com/MasstarVT/agents-skills.git "$HOME\.claude"
-python "$HOME\.claude\sync.py" install
+git clone https://github.com/MasstarVT/agents-skills.git "$HOME\.config\opencode"
 ```
 
-Then copy `~/.config/opencode/identity-guard/blocked.json` from the old PC. Without it the identity guard does nothing, and `sync.py push` refuses to run. Restart OpenCode.
+Then copy `identity-guard/blocked.json` from the old PC to `~/.config/opencode/identity-guard/blocked.json` and restart OpenCode. Without it the identity guard does nothing and `sync.py push` refuses to run.
 
-`install` copies the repo's files into `~/.claude` and `~/.config/opencode`, and renders `settings.json` with this PC's paths. OpenCode downloads the pstack plugin listed in `opencode/opencode.json` on startup. Optional: `pip install graphifyy` for graphify, and Ollama with `qwen3.5:9b` for community naming.
+Restarting OpenCode downloads the pstack plugin listed in `opencode.json` on startup. Optional: `pip install graphifyy` for graphify, and Ollama with `qwen3.5:9b` for community naming.
+
+If the repo is cloned somewhere else, run `python sync.py install` to copy it into `~/.config/opencode`.
 
 ## Day to day
 
 ```powershell
-python $HOME\.claude\sync.py pull           # get changes from the other PC and install them
-python $HOME\.claude\sync.py push "message" # capture this PC's config, commit and push
+python $HOME\.config\opencode\sync.py pull           # get changes from the other PC
+python $HOME\.config\opencode\sync.py push "message" # identity-scan, commit and push
 ```
 
-`push` captures `settings.json` into the template and mirrors `AGENTS.md`, `opencode.json`, `plugins/` and `skills/` from `~/.config/opencode` into the repo, then identity-scans, commits and pushes. `pull` pulls and then installs. `python sync.py check` scans every shared file, and `python sync.py capture` captures without committing.
+`push` stages everything, scans the changed files with the identity guard's blocklist, commits and pushes. `pull` pulls and re-installs local files. `python sync.py check` scans every shared file without committing.
 
-## Legacy Claude setup
+## Plugin tests
 
-`mods/` is a folder marketplace, `masstar-mods`, so Claude Code reads each mod straight from this repo and an edit there reaches a session when it next starts. A new mod is a folder in `mods/` plus an entry in `mods/.claude-plugin/marketplace.json`. The template registers the marketplace and enables the mods. If a PC doesn't pick one up:
+Plugin tests live beside their plugins and run with `node --test`:
 
 ```powershell
-claude plugin install progress-bar@masstar-mods --scope user
+node --test "$HOME\.config\opencode\plugins\identity-guard\guard.test.ts" "$HOME\.config\opencode\plugins\impeccable-hooks\test\hook.test.ts" "$HOME\.config\opencode\plugins\progress-bar\test\activity.test.ts"
 ```
