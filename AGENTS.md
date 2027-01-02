@@ -6,6 +6,9 @@ When the user types `/graphify`, use the installed graphify skill or instruction
 # Design work
 Load the `impeccable` skill before any frontend/UI design work: websites, landing pages, dashboards, app UI, components, native iOS/Android screens, or design systems. Its design detector also runs automatically through the `impeccable-hooks` plugin on UI edits.
 
+# Shell tool
+Whenever calling the `shell` tool, always pass `background: true` and an explicit `timeout` in milliseconds (for example `30000` for quick commands, `120000` for heavier ones). Choose a timeout that fits the command and never omit either field.
+
 # Comments
 Write code comments funny and useful, never over-explained:
 - One line. Say why, not what. If the code already says it, the comment dies.
