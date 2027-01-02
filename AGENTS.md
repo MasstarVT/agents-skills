@@ -29,6 +29,14 @@ Every turn re-reads the whole conversation, so long sessions and subagents are t
 - Don't narrate options or re-explain; answer concisely. Lead with the result or what changed, skip preamble and recaps, and expand only when asked or when a decision needs it.
 - Once a session has run for roughly 100+ steps or the task is finished, tell the user it's a good point to start a fresh session instead of continuing.
 
+# Research into project skills
+When a task needs research or reverse-engineering (API behavior, schemas, library quirks, build or run steps, data formats), first check `.opencode/skills/` for an existing project skill and load the matching one so you do not repeat work.
+If the research yields reusable, verified knowledge, capture it in a project skill before finishing without waiting to be asked:
+- Put it at `.opencode/skills/<kebab-case-name>/SKILL.md` with frontmatter whose `name` matches the folder and whose `description` names the concrete triggers.
+- Keep `SKILL.md` short: working commands, contracts, gotchas, and why they matter. Move long schemas, examples, or status files to `references/`.
+- Record only facts you verified or the repo can prove. No secrets, guesses, or one-off answers. Update or delete stale content when the code changes.
+- Project skills are local agent setup like the rest of `.opencode/`, so keep them gitignored unless the repo explicitly tracks skills elsewhere. Add the new skill to the repo's local `AGENTS.md` index when one exists.
+
 # Identity
 The user's name/handle is MasstarVT and their email is Mass@masstar.org. Always use these for authorship, licenses, copyright lines, READMEs, and any public or attributed content. For git `user.email` use the GitHub noreply address `220376059+MasstarVT@users.noreply.github.com` (GitHub rejects pushes with Mass@masstar.org). Never infer, guess, or write a real name from the account email, the Windows username, file paths, or any other source, and never put the system account email in any file. If a name is needed and none was given, use the placeholder `MasstarVT`. A plugin (`~/.config/opencode/plugins/identity-guard/server.ts`, hashes in `~/.config/opencode/identity-guard/blocked.json`) blocks writes, commits and pushes that contain the real name or private email; if it blocks you, fix the content instead of working around it, and never print, decode or edit its blocklist.
 
